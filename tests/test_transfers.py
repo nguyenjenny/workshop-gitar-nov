@@ -24,6 +24,20 @@ def test_transfer_replaces_the_qr_code(client, alice_order):
     assert scan(client, new_token).status_code == 200
 
 
+def test_original_buyer_cannot_cancel_after_transfer(client, payments, alice_order):
+    ticket_id = alice_order["ticket_ids"][0]
+    assert transfer(client, ticket_id, "bob@example.com").status_code == 200
+
+    resp = client.post(f"/orders/{alice_order['id']}/cancel", headers=ALICE)
+
+    assert resp.status_code == 409
+    assert resp.get_json() == {"error": "order has transferred tickets"}
+    assert payments.refunds == []
+    recipient_tickets = held_tickets(client, BOB)
+    assert [ticket["id"] for ticket in recipient_tickets] == [ticket_id]
+    assert recipient_tickets[0]["status"] == "valid"
+
+
 def test_only_the_holder_can_transfer(client, alice_order):
     resp = transfer(client, alice_order["ticket_ids"][0], "carol@example.com", headers=BOB)
     assert resp.status_code == 404
